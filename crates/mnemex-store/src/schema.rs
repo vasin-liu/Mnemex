@@ -191,6 +191,8 @@ pub struct StoredDocumentSection {
     pub path: String,
     /// Section content hash.
     pub content_hash: ContentHash,
+    /// Commit currently stored for this object.
+    pub commit: Option<CommitSha>,
     /// Chunk ids belonging to this object.
     pub chunk_ids: Vec<ChunkId>,
 }
@@ -224,6 +226,8 @@ pub struct DocumentSync {
     pub delete_chunks: Vec<ChunkId>,
     /// New content hashes for sections that stay.
     pub hash_updates: Vec<(KoId, ContentHash)>,
+    /// New commit bindings for sections that stay. `None` clears the column.
+    pub commit_updates: Vec<(KoId, Option<CommitSha>)>,
     /// Chunks to add under objects that already exist.
     pub insert_chunks: Vec<(KoId, SyncChunk)>,
     /// New document sections. Each gets one rule-sourced creation event.
@@ -458,6 +462,9 @@ impl SqliteStore {
         for (ko, content_hash) in &plan.hash_updates {
             update_document_hash(&tx, ko, content_hash)?;
         }
+        for (ko, commit) in &plan.commit_updates {
+            update_document_commit(&tx, ko, commit.as_ref())?;
+        }
         for (ko, chunk) in &plan.insert_chunks {
             insert_chunk_row(&tx, &chunk.id, ko, &chunk.content_hash, &chunk.body)?;
         }
@@ -551,7 +558,7 @@ fn insert_chunk_row(
 
 fn list_document_sections(conn: &Connection) -> Result<Vec<StoredDocumentSection>, StoreError> {
     let mut stmt = conn.prepare(
-        "SELECT ko_id, path, content_hash FROM knowledge_objects WHERE kind = ?1 ORDER BY ko_id",
+        "SELECT ko_id, path, content_hash, commit_sha FROM knowledge_objects WHERE kind = ?1 ORDER BY ko_id",
     )?;
     let mut rows = stmt.query(params![kind_to_int(Kind::DocumentSection)])?;
     let mut pending = Vec::new();
@@ -559,18 +566,23 @@ fn list_document_sections(conn: &Connection) -> Result<Vec<StoredDocumentSection
         let id_bytes: Vec<u8> = row.get(0)?;
         let path: Option<String> = row.get(1)?;
         let hash_bytes: Option<Vec<u8>> = row.get(2)?;
-        pending.push((id_bytes, path, hash_bytes));
+        let commit_bytes: Option<Vec<u8>> = row.get(3)?;
+        pending.push((id_bytes, path, hash_bytes, commit_bytes));
     }
     drop(rows);
     drop(stmt);
 
     let mut out = Vec::with_capacity(pending.len());
-    for (id_bytes, path, hash_bytes) in pending {
+    for (id_bytes, path, hash_bytes, commit_bytes) in pending {
         let id = KoId::from_slice(&id_bytes).map_err(|err| stored(err.to_string()))?;
         let path = path.ok_or_else(|| stored("document section has no path"))?;
         let hash_bytes =
             hash_bytes.ok_or_else(|| stored("document section has no content hash"))?;
         let content_hash = ContentHash::new(hash_bytes).map_err(|err| stored(err.to_string()))?;
+        let commit = match commit_bytes {
+            Some(bytes) => Some(CommitSha::new(bytes).map_err(|err| stored(err.to_string()))?),
+            None => None,
+        };
         let mut chunk_stmt =
             conn.prepare("SELECT chunk_id FROM chunks WHERE ko_id = ?1 ORDER BY chunk_id")?;
         let mut chunk_rows = chunk_stmt.query(params![id.as_bytes()])?;
@@ -583,6 +595,7 @@ fn list_document_sections(conn: &Connection) -> Result<Vec<StoredDocumentSection
             id,
             path,
             content_hash,
+            commit,
             chunk_ids,
         });
     }
@@ -642,6 +655,25 @@ fn update_document_hash(
         "UPDATE knowledge_objects SET content_hash = ?1 WHERE ko_id = ?2 AND kind = ?3",
         params![
             content_hash.as_bytes(),
+            id.as_bytes(),
+            kind_to_int(Kind::DocumentSection)
+        ],
+    )?;
+    if changed == 0 {
+        return Err(stored("document section not found"));
+    }
+    Ok(())
+}
+
+fn update_document_commit(
+    conn: &Connection,
+    id: &KoId,
+    commit: Option<&CommitSha>,
+) -> Result<(), StoreError> {
+    let changed = conn.execute(
+        "UPDATE knowledge_objects SET commit_sha = ?1 WHERE ko_id = ?2 AND kind = ?3",
+        params![
+            commit.map(CommitSha::as_bytes),
             id.as_bytes(),
             kind_to_int(Kind::DocumentSection)
         ],

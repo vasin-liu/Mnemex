@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mnemex_core::event::{EventKind, EventSource};
-use mnemex_core::ids::{ChunkId, ContentHash, KoId, SourceRefs};
+use mnemex_core::ids::{ChunkId, CommitSha, ContentHash, KoId, SourceRefs};
 use mnemex_core::ko::{CodeSymbol, KoCore, SymbolKind};
 use mnemex_core::lifecycle::{Lifecycle, UnixMillis};
-use mnemex_ingest::scan_text;
+use mnemex_ingest::{bind_text_commits, scan_text};
 use mnemex_store::schema::StoredKo;
 use mnemex_store::sqlite::SqliteStore;
 
@@ -361,4 +361,231 @@ fn indexing_another_directory_drops_the_previous_documents() {
     let store = SqliteStore::open(&db).expect("open");
     assert!(store.search_chunks("alpha").expect("a").is_empty());
     assert!(!store.search_chunks("bravo").expect("b").is_empty());
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "core.autocrlf=false"])
+        .args(args)
+        .status()
+        .expect("start git");
+    assert!(status.success(), "git {args:?} failed");
+}
+
+fn git_stdout(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "core.autocrlf=false"])
+        .args(args)
+        .output()
+        .expect("start git");
+    assert!(output.status.success(), "git {args:?} failed");
+    String::from_utf8(output.stdout).expect("utf-8").trim().to_string()
+}
+
+fn init_repo(dir: &Path) {
+    git(dir, &["init"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["config", "user.name", "Test"]);
+}
+
+fn commit_all(dir: &Path, message: &str) {
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-m", message]);
+}
+
+fn head_commit(dir: &Path) -> CommitSha {
+    let hex = git_stdout(dir, &["rev-parse", "HEAD"]);
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    for pair in hex.as_bytes().chunks(2) {
+        let text = std::str::from_utf8(pair).expect("hex");
+        bytes.push(u8::from_str_radix(text, 16).expect("pair"));
+    }
+    CommitSha::new(bytes).expect("commit")
+}
+
+fn section_commit(store: &SqliteStore, id: &KoId) -> Option<CommitSha> {
+    let StoredKo::DocumentSection(section) = store.read_ko(id).expect("read").expect("object")
+    else {
+        panic!("expected a document section");
+    };
+    section.core.refs.commit
+}
+
+#[test]
+fn index_outside_git_leaves_commit_empty() {
+    let dir = TempDir::new("nogit");
+    let docs = dir.path().join("docs");
+    std::fs::create_dir_all(&docs).expect("docs");
+    std::fs::write(docs.join("note.txt"), "alpha word\n").expect("note");
+    let store_dir = dir.path().join("store");
+    std::fs::create_dir_all(&store_dir).expect("store");
+    let db = store_dir.join("mnemex.db");
+    index_ok(&docs, &db);
+    let id = scan_text(&docs).expect("scan").sections[0].id;
+    let store = SqliteStore::open(&db).expect("open");
+    assert!(section_commit(&store, &id).is_none());
+    assert_no_vector_dir(&db);
+}
+
+#[test]
+fn index_binds_committed_sections_to_head() {
+    let dir = TempDir::new("bind");
+    init_repo(dir.path());
+    std::fs::write(
+        dir.path().join("doc.md"),
+        "# One\nalpha word\n\n# Two\nbravo word\n",
+    )
+    .expect("doc");
+    commit_all(dir.path(), "add doc");
+    let head = head_commit(dir.path());
+    let store_dir = dir.path().join("store");
+    std::fs::create_dir_all(&store_dir).expect("store");
+    let db = store_dir.join("mnemex.db");
+    index_ok(dir.path(), &db);
+    let sections = scan_text(dir.path()).expect("scan").sections;
+    assert_eq!(sections.len(), 2);
+    let store = SqliteStore::open(&db).expect("open");
+    for section in &sections {
+        assert_eq!(section_commit(&store, &section.id).as_ref(), Some(&head));
+    }
+    assert_no_vector_dir(&db);
+}
+
+#[test]
+fn index_leaves_untracked_and_dirty_commits_empty() {
+    let dir = TempDir::new("dirty");
+    init_repo(dir.path());
+    std::fs::write(dir.path().join("tracked.txt"), "tracked word\n").expect("tracked");
+    commit_all(dir.path(), "add tracked");
+    std::fs::write(dir.path().join("tracked.txt"), "changed word\n").expect("dirty");
+    std::fs::write(dir.path().join("loose.txt"), "loose word\n").expect("loose");
+    let db = dir.path().join("mnemex.db");
+    index_ok(dir.path(), &db);
+    let store = SqliteStore::open(&db).expect("open");
+    for section in scan_text(dir.path()).expect("scan").sections {
+        assert!(section_commit(&store, &section.id).is_none());
+    }
+}
+
+#[test]
+fn index_updates_commit_when_head_moves_without_body_change() {
+    let dir = TempDir::new("head");
+    init_repo(dir.path());
+    std::fs::write(dir.path().join("note.txt"), "alpha word\n").expect("note");
+    commit_all(dir.path(), "add note");
+    let db = dir.path().join("mnemex.db");
+    index_ok(dir.path(), &db);
+    let id = scan_text(dir.path()).expect("scan").sections[0].id;
+    let first = head_commit(dir.path());
+    git(dir.path(), &["commit", "--allow-empty", "-m", "empty move"]);
+    let second = head_commit(dir.path());
+    assert_ne!(first, second);
+    index_ok(dir.path(), &db);
+    let store = SqliteStore::open(&db).expect("open");
+    assert_eq!(section_commit(&store, &id).as_ref(), Some(&second));
+    assert_eq!(store.events_for(&id).expect("events").len(), 1);
+    assert_eq!(counts(&store).0, 1);
+    assert_eq!(counts(&store).1, 1);
+}
+
+#[test]
+fn index_rewritten_and_committed_body_updates_hash_and_commit() {
+    let dir = TempDir::new("rewrite");
+    let repo = dir.path().join("repo");
+    std::fs::create_dir_all(&repo).expect("repo");
+    init_repo(&repo);
+    std::fs::write(repo.join("note.md"), "# Title\nalpha word\n").expect("note");
+    commit_all(&repo, "add note");
+    let store_dir = dir.path().join("store");
+    std::fs::create_dir_all(&store_dir).expect("store");
+    let db = store_dir.join("mnemex.db");
+    index_ok(&repo, &db);
+    let id = scan_text(&repo).expect("scan").sections[0].id;
+    std::fs::write(repo.join("note.md"), "# Title\nbravo word\n").expect("rewrite");
+    commit_all(&repo, "rewrite note");
+    let head = head_commit(&repo);
+    let mut scan = scan_text(&repo).expect("scan");
+    bind_text_commits(&repo, &mut scan).expect("bind");
+    let section = scan.sections.into_iter().next().expect("section");
+    index_ok(&repo, &db);
+    let store = SqliteStore::open(&db).expect("open");
+    let StoredKo::DocumentSection(stored) = store.read_ko(&id).expect("read").expect("object")
+    else {
+        panic!("expected a document section");
+    };
+    assert_eq!(
+        stored.core.refs.content_hash.as_ref(),
+        Some(&section.content_hash)
+    );
+    assert_eq!(stored.core.refs.commit.as_ref(), Some(&head));
+    assert_eq!(store.events_for(&id).expect("events").len(), 1);
+}
+
+#[test]
+fn index_rewritten_without_commit_clears_commit() {
+    let dir = TempDir::new("clear");
+    init_repo(dir.path());
+    std::fs::write(dir.path().join("note.md"), "# Title\nalpha word\n").expect("note");
+    commit_all(dir.path(), "add note");
+    let db = dir.path().join("mnemex.db");
+    index_ok(dir.path(), &db);
+    let id = scan_text(dir.path()).expect("scan").sections[0].id;
+    std::fs::write(dir.path().join("note.md"), "# Title\nbravo word\n").expect("rewrite");
+    index_ok(dir.path(), &db);
+    let store = SqliteStore::open(&db).expect("open");
+    let StoredKo::DocumentSection(stored) = store.read_ko(&id).expect("read").expect("object")
+    else {
+        panic!("expected a document section");
+    };
+    assert!(stored.core.refs.commit.is_none());
+    assert_eq!(store.events_for(&id).expect("events").len(), 1);
+    assert!(store.search_chunks("alpha").expect("old").is_empty());
+    assert!(!store.search_chunks("bravo").expect("new").is_empty());
+}
+
+#[test]
+fn undecodable_file_keeps_bound_commit() {
+    let dir = TempDir::new("keepcommit");
+    init_repo(dir.path());
+    std::fs::write(dir.path().join("note.txt"), "alpha word\n").expect("note");
+    commit_all(dir.path(), "add note");
+    let head = head_commit(dir.path());
+    let db = dir.path().join("mnemex.db");
+    index_ok(dir.path(), &db);
+    let id = scan_text(dir.path()).expect("scan").sections[0].id;
+    std::fs::write(dir.path().join("note.txt"), [0xff, 0xfe, 0xfd]).expect("corrupt");
+    index_ok(dir.path(), &db);
+    let store = SqliteStore::open(&db).expect("open");
+    assert_eq!(section_commit(&store, &id).as_ref(), Some(&head));
+    assert!(!store.search_chunks("alpha").expect("search").is_empty());
+}
+
+#[test]
+fn broken_git_after_bind_leaves_the_database() {
+    let dir = TempDir::new("broken");
+    init_repo(dir.path());
+    std::fs::write(dir.path().join("note.txt"), "alpha word\n").expect("note");
+    commit_all(dir.path(), "add note");
+    let head = head_commit(dir.path());
+    let db = dir.path().join("mnemex.db");
+    index_ok(dir.path(), &db);
+    let id = scan_text(dir.path()).expect("scan").sections[0].id;
+    let git_dir = dir.path().join(".git");
+    std::fs::remove_dir_all(&git_dir).expect("remove git");
+    std::fs::create_dir_all(&git_dir).expect("empty git");
+    let status = run(&[
+        arg("index"),
+        arg("--dir"),
+        dir.path().to_str().expect("utf-8").to_string(),
+        arg("--db"),
+        db.to_str().expect("utf-8").to_string(),
+    ]);
+    assert!(!status.success());
+    let store = SqliteStore::open(&db).expect("open");
+    assert_eq!(section_commit(&store, &id).as_ref(), Some(&head));
+    assert!(!store.search_chunks("alpha").expect("search").is_empty());
 }

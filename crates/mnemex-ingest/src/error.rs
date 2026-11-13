@@ -21,6 +21,13 @@ pub enum IngestError {
         /// The IO error from the operating system.
         source: std::io::Error,
     },
+    /// A `.git` entry was found, but HEAD or blob comparison failed.
+    Git {
+        /// The scan root that requested the bind.
+        path: PathBuf,
+        /// Why the git command or parse failed.
+        detail: String,
+    },
 }
 
 impl fmt::Display for IngestError {
@@ -32,6 +39,9 @@ impl fmt::Display for IngestError {
             Self::Unreadable { path, source } => {
                 write!(f, "cannot read {}: {source}", path.display())
             }
+            Self::Git { path, detail } => {
+                write!(f, "cannot bind commits under {}: {detail}", path.display())
+            }
         }
     }
 }
@@ -40,6 +50,7 @@ impl Error for IngestError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::RootUnavailable { source, .. } | Self::Unreadable { source, .. } => Some(source),
+            Self::Git { .. } => None,
         }
     }
 }

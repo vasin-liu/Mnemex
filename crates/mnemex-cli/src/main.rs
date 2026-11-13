@@ -9,7 +9,9 @@ use std::process::ExitCode;
 use mnemex_core::ids::SourceRefs;
 use mnemex_core::ko::{DocumentSection, KoCore};
 use mnemex_core::lifecycle::Lifecycle;
-use mnemex_ingest::{StoredSection, TextScan, TextSection, plan_text_sync, scan_text};
+use mnemex_ingest::{
+    StoredSection, TextScan, TextSection, bind_text_commits, plan_text_sync, scan_text,
+};
 use mnemex_store::schema::{DocumentSync, NewDocumentSection, StoredKo, SyncChunk};
 use mnemex_store::sqlite::{SqliteStore, StoreError};
 
@@ -43,13 +45,17 @@ fn index(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let report = match scan_text(&dir) {
+    let mut report = match scan_text(&dir) {
         Ok(report) => report,
         Err(err) => {
             eprintln!("mnemex: {err}");
             return ExitCode::FAILURE;
         }
     };
+    if let Err(err) = bind_text_commits(&dir, &mut report) {
+        eprintln!("mnemex: {err}");
+        return ExitCode::FAILURE;
+    }
     let store = match SqliteStore::open(&db) {
         Ok(store) => store,
         Err(err) => {
@@ -98,6 +104,7 @@ fn sync_sections(store: &SqliteStore, report: &TextScan) -> Result<(), StoreErro
                 id: section.id,
                 relative_path: section.path.clone(),
                 content_hash: section.content_hash.clone(),
+                commit: section.commit.clone(),
                 chunk_ids: section.chunk_ids.clone(),
             })
             .collect();
@@ -109,6 +116,11 @@ fn sync_sections(store: &SqliteStore, report: &TextScan) -> Result<(), StoreErro
                 .hash_updates
                 .into_iter()
                 .map(|update| (update.id, update.content_hash))
+                .collect(),
+            commit_updates: plan
+                .commit_updates
+                .into_iter()
+                .map(|update| (update.id, update.commit))
                 .collect(),
             insert_chunks: plan
                 .insert_chunks
@@ -145,7 +157,7 @@ fn new_section(section: TextSection) -> NewDocumentSection {
                 id: section.id,
                 refs: SourceRefs {
                     content_hash: Some(section.content_hash),
-                    commit: None,
+                    commit: section.commit,
                     path: Some(PathBuf::from(section.relative_path)),
                 },
                 lifecycle: Lifecycle::default(),

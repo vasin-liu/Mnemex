@@ -8,7 +8,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use mnemex_core::ids::{ChunkId, ContentHash, KoId};
+use mnemex_core::ids::{ChunkId, CommitSha, ContentHash, KoId};
 use mnemex_core::lifecycle::UnixMillis;
 use sha2::{Digest, Sha256};
 
@@ -41,6 +41,8 @@ pub struct TextSection {
     pub heading_path: String,
     /// SHA-256 of the section body before it was split.
     pub content_hash: ContentHash,
+    /// Commit this section binds to, when the working tree matches HEAD.
+    pub commit: Option<CommitSha>,
     /// File modification time, milliseconds since the Unix epoch.
     pub created_at: UnixMillis,
     /// Non-empty chunks of this section.
@@ -134,6 +136,7 @@ pub fn scan_text(root: &Path) -> Result<TextScan, IngestError> {
                 title: draft.title,
                 heading_path: draft.heading_path,
                 content_hash: section_hash,
+                commit: None,
                 created_at,
                 chunks: text_chunks,
             });
