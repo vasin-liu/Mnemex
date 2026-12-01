@@ -15,10 +15,12 @@
 
 ## 工作流（OpenSpec，强制顺序）
 
-1. **任何变更/新功能/修复，动手前先 `/opsx:explore`**：读基线对应小节 + 相关代码，产出探索结论（只读，不写文件）。
-2. `/opsx:propose` 创建 change（proposal / design / tasks / spec delta），引用基线小节编号而非复述。
+OpenSpec 2.0 技能由 Codex 和 Cursor 共用，位于 `.agents/skills/`。Codex 输入 `$openspec-explore` 或从技能列表选择，Cursor 输入 `/openspec-explore`。其他技能同样按名称调用。
+
+1. **任何变更/新功能/修复，动手前先运行 `openspec-explore` 技能**：读基线对应小节 + 相关代码，产出探索结论（只读，不写文件）。
+2. 用 `openspec-propose` 技能创建 change（proposal / design / tasks / spec delta），引用基线小节编号而非复述。
 3. **停在人工闸门**：propose 完成后等用户审阅通过；重大分叉点（选型、相位推进）即使有把握也必须请示。
-4. `/opsx:apply` 按/tasks.md 顺序执行（TDD，见下）。
+4. 用 `openspec-apply-change` 技能按 `tasks.md` 顺序执行（TDD，见下）。
 5. 每项验收前跑 `openspec validate <change> --strict`；归档用 `openspec archive`（不手改 specs/）。
 6. 一次 change 只做一个里程碑；Phase 3/4 相关工作在 usage_count 真实数据积累前**不开工**（v3.1 数据闸门）。
 
