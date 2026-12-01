@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Mnemex command-line entry point (Phase 0 index/verify carrier)."
 publish = false
+default-run = "mnemex"
 
 [lints]
 workspace = true

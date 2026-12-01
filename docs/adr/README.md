@@ -18,4 +18,5 @@
 | [ADR-011](./ADR-011-agent-artifacts.md) | Agent 工件读写分离 | Accepted | v3.1 §五 |
 | [ADR-012](./ADR-012-scan-pages.md) | 扫描页策略 | Accepted | v3.1 §八 |
 | [ADR-013](./ADR-013-index-source.md) | 索引来源选型 | Accepted | v3 §4.4；ADR-009；spike |
+| [ADR-014](./ADR-014-windows-sidecar-job.md) | Windows sidecar 进程纳管 | Accepted | v3.1 §三、§十；ADR-004 |
 | [OBSERVATION-gpui](./OBSERVATION-gpui.md) | GPUI 观察记录（不占编号） | 观察 | v3.1 §七 |
