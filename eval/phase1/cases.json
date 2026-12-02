@@ -1,0 +1,535 @@
+{
+  "revision": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7",
+  "smoke": [
+    "structure-01",
+    "recall-10",
+    "freshness-10"
+  ],
+  "cases": [
+    {
+      "id": "structure-01",
+      "category": "structure",
+      "query": "定位 main 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "symbol": "main"
+      }
+    },
+    {
+      "id": "structure-02",
+      "category": "structure",
+      "query": "定位 index 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "symbol": "index"
+      }
+    },
+    {
+      "id": "structure-03",
+      "category": "structure",
+      "query": "定位 parse_index 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "symbol": "parse_index"
+      }
+    },
+    {
+      "id": "structure-04",
+      "category": "structure",
+      "query": "定位 sync_sections 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "symbol": "sync_sections"
+      }
+    },
+    {
+      "id": "structure-05",
+      "category": "structure",
+      "query": "定位 new_section 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "symbol": "new_section"
+      }
+    },
+    {
+      "id": "structure-06",
+      "category": "structure",
+      "query": "定位 print_help 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "symbol": "print_help"
+      }
+    },
+    {
+      "id": "structure-07",
+      "category": "structure",
+      "query": "定位 adr_status 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/recall.rs",
+        "symbol": "adr_status"
+      }
+    },
+    {
+      "id": "structure-08",
+      "category": "structure",
+      "query": "定位 replacement_target 的定义",
+      "expected": {
+        "path": "crates/mnemex-cli/src/recall.rs",
+        "symbol": "replacement_target"
+      }
+    },
+    {
+      "id": "structure-09",
+      "category": "structure",
+      "query": "检查 main 是否调用 print_help",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "caller": "main",
+        "callee": "print_help",
+        "callsite": "print_help();"
+      }
+    },
+    {
+      "id": "structure-10",
+      "category": "structure",
+      "query": "检查 main 是否调用 index",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "caller": "main",
+        "callee": "index",
+        "callsite": "=> index(&args[1..])"
+      }
+    },
+    {
+      "id": "structure-11",
+      "category": "structure",
+      "query": "检查 index 是否调用 parse_index",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "caller": "index",
+        "callee": "parse_index",
+        "callsite": "match parse_index(args)"
+      }
+    },
+    {
+      "id": "structure-12",
+      "category": "structure",
+      "query": "检查 index 是否调用 scan_text",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "caller": "index",
+        "callee": "scan_text",
+        "callsite": "match scan_text(&dir)"
+      }
+    },
+    {
+      "id": "structure-13",
+      "category": "structure",
+      "query": "检查 index 是否调用 bind_text_commits",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "caller": "index",
+        "callee": "bind_text_commits",
+        "callsite": "bind_text_commits(&dir, &mut report)"
+      }
+    },
+    {
+      "id": "structure-14",
+      "category": "structure",
+      "query": "检查 index 是否调用 sync_sections",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "caller": "index",
+        "callee": "sync_sections",
+        "callsite": "sync_sections(&store, &report)"
+      }
+    },
+    {
+      "id": "structure-15",
+      "category": "structure",
+      "query": "检查 sync_sections 是否调用 plan_text_sync",
+      "expected": {
+        "path": "crates/mnemex-cli/src/main.rs",
+        "caller": "sync_sections",
+        "callee": "plan_text_sync",
+        "callsite": "plan_text_sync(report, &stored_sections)"
+      }
+    },
+    {
+      "id": "recall-01",
+      "category": "recall",
+      "query": "LanceDB",
+      "expected": {
+        "path": "docs/adr/ADR-001-vector-store.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-02",
+      "category": "recall",
+      "query": "pending_vectors",
+      "expected": {
+        "path": "docs/adr/ADR-002-dual-store-consistency.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-03",
+      "category": "recall",
+      "query": "Qwen3-Embedding",
+      "expected": {
+        "path": "docs/adr/ADR-003-embedding-selection.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-04",
+      "category": "recall",
+      "query": "llama.cpp",
+      "expected": {
+        "path": "docs/adr/ADR-004-summary-runtime.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-05",
+      "category": "recall",
+      "query": "Kuzu",
+      "expected": {
+        "path": "docs/adr/ADR-005-kuzu-removed.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-06",
+      "category": "recall",
+      "query": "dual-era",
+      "expected": {
+        "path": "docs/adr/ADR-006-mcp-dual-era.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-07",
+      "category": "recall",
+      "query": "RRF",
+      "expected": {
+        "path": "docs/adr/ADR-007-fast-path-rrf.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-08",
+      "category": "recall",
+      "query": "回归门禁",
+      "expected": {
+        "path": "docs/adr/ADR-008-eval-gate.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-09",
+      "category": "recall",
+      "query": "竞品功能矩阵",
+      "expected": {
+        "path": "docs/adr/ADR-009-build-vs-buy.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-10",
+      "category": "recall",
+      "query": "为什么 Phase 1 不允许 L1.5 写入 DesignDecision？",
+      "expected": {
+        "path": "docs/adr/ADR-010-l15-structured-decision.md",
+        "heading": "决策",
+        "before": "备选方案"
+      }
+    },
+    {
+      "id": "recall-11",
+      "category": "recall",
+      "query": "AgentArtifactSource",
+      "expected": {
+        "path": "docs/adr/ADR-011-agent-artifacts.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-12",
+      "category": "recall",
+      "query": "视觉转写",
+      "expected": {
+        "path": "docs/adr/ADR-012-scan-pages.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-13",
+      "category": "recall",
+      "query": "codebase-memory-mcp",
+      "expected": {
+        "path": "docs/adr/ADR-013-index-source.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-14",
+      "category": "recall",
+      "query": "Job Object",
+      "expected": {
+        "path": "docs/adr/ADR-014-windows-sidecar-job.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "recall-15",
+      "category": "recall",
+      "query": "DesignDecision",
+      "expected": {
+        "path": "docs/adr/ADR-010-l15-structured-decision.md",
+        "heading": "决策",
+        "before": "备选方案"
+      }
+    },
+    {
+      "id": "freshness-01",
+      "category": "freshness",
+      "query": "LanceDB",
+      "expected": {
+        "path": "docs/adr/ADR-001-vector-store.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-001-vector-store.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-02",
+      "category": "freshness",
+      "query": "pending_vectors",
+      "expected": {
+        "path": "docs/adr/ADR-002-dual-store-consistency.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-002-dual-store-consistency.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-03",
+      "category": "freshness",
+      "query": "Qwen3-Embedding",
+      "expected": {
+        "path": "docs/adr/ADR-003-embedding-selection.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-003-embedding-selection.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-04",
+      "category": "freshness",
+      "query": "llama.cpp",
+      "expected": {
+        "path": "docs/adr/ADR-004-summary-runtime.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-004-summary-runtime.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-05",
+      "category": "freshness",
+      "query": "Kuzu",
+      "expected": {
+        "path": "docs/adr/ADR-005-kuzu-removed.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-005-kuzu-removed.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-06",
+      "category": "freshness",
+      "query": "dual-era",
+      "expected": {
+        "path": "docs/adr/ADR-006-mcp-dual-era.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-006-mcp-dual-era.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-07",
+      "category": "freshness",
+      "query": "RRF",
+      "expected": {
+        "path": "docs/adr/ADR-007-fast-path-rrf.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-007-fast-path-rrf.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-08",
+      "category": "freshness",
+      "query": "回归门禁",
+      "expected": {
+        "path": "docs/adr/ADR-008-eval-gate.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-008-eval-gate.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-09",
+      "category": "freshness",
+      "query": "竞品功能矩阵",
+      "expected": {
+        "path": "docs/adr/ADR-009-build-vs-buy.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-009-build-vs-buy.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-10",
+      "category": "freshness",
+      "query": "DesignDecision 的落库者始终是 L2",
+      "expected": {
+        "path": "docs/adr/ADR-010-l15-structured-decision.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-010-l15-structured-decision.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-11",
+      "category": "freshness",
+      "query": "AgentArtifactSource",
+      "expected": {
+        "path": "docs/adr/ADR-011-agent-artifacts.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-011-agent-artifacts.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-12",
+      "category": "freshness",
+      "query": "视觉转写",
+      "expected": {
+        "path": "docs/adr/ADR-012-scan-pages.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-012-scan-pages.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-13",
+      "category": "freshness",
+      "query": "codebase-memory-mcp",
+      "expected": {
+        "path": "docs/adr/ADR-013-index-source.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-013-index-source.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-14",
+      "category": "freshness",
+      "query": "Job Object",
+      "expected": {
+        "path": "docs/adr/ADR-014-windows-sidecar-job.md",
+        "heading": "决策",
+        "state": "来源已变化，需复核",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "edit",
+        "path": "docs/adr/ADR-014-windows-sidecar-job.md",
+        "heading": "决策"
+      }
+    },
+    {
+      "id": "freshness-15",
+      "category": "freshness",
+      "query": "AgentArtifactSource",
+      "expected": {
+        "path": "docs/adr/ADR-011-agent-artifacts.md",
+        "heading": "决策",
+        "state": "无法核验",
+        "commit": "a94839eb0a2950c6ba99d4ea74c6a8c980c63cd7"
+      },
+      "mutation": {
+        "operation": "remove",
+        "path": "docs/adr/ADR-011-agent-artifacts.md"
+      }
+    }
+  ]
+}
