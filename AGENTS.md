@@ -1,6 +1,6 @@
 # Mnemex / 藏识 — Agent 工作宪法
 
-本地工程记忆引擎（AI Agent 的 Local Engineering Memory Engine）：Rust + Tauri 2 桌面应用，扫描本地文档与代码构建 Knowledge Object 知识库，经 dual-era MCP / HTTP Adapter 对 Agent 开放。隐私优先、Windows 为主开发与目标平台。当前处于工程启动期（首个 change：workspace 脚手架 + 批次一 ADR）。
+藏识是个人使用、本地优先的 Agent 辅助工具，以工程记忆为首个验证场景。Rust + Tauri 2 是桌面应用的技术基线，Windows 为主开发与目标平台。当前已实现本地文本摄取并完成 Windows 推理 sidecar 冒烟验证。讨论产品定位、场景优先级或资料接入时，参见 [产品路线](docs/product-roadmap.md)。
 
 ## 真相源优先级
 
