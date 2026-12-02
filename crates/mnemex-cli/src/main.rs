@@ -15,6 +15,8 @@ use mnemex_ingest::{
 use mnemex_store::schema::{DocumentSync, NewDocumentSection, StoredKo, SyncChunk};
 use mnemex_store::sqlite::{SqliteStore, StoreError};
 
+mod recall;
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() -> ExitCode {
@@ -29,6 +31,13 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("index") => index(&args[1..]),
+        Some("recall") => match recall::run(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("mnemex: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Some(cmd) => {
             eprintln!("mnemex: unknown command `{cmd}`");
             print_help();
@@ -177,6 +186,7 @@ fn print_help() {
          Usage:\n\
          \x20 mnemex [--version | --help]\n\
          \x20 mnemex index --dir <directory> --db <database>\n\
+         \x20 mnemex recall --dir <directory> --db <database> --query <text>\n\
          \n\
          Scope: the workspace path (plus optional branch/commit) that callers\n\
          pass explicitly on every request. Mnemex never mints scope handles;\n\

@@ -69,6 +69,76 @@ use crate::sqlite::{SqliteStore, StoreError};
 /// `user_version` after every entry in the migration list has been applied.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
+/// Matching excerpts from one indexed document section.
+#[derive(Debug)]
+pub struct RecallSection {
+    pub path: String,
+    pub heading: String,
+    pub hash: Vec<u8>,
+    pub commit: Option<Vec<u8>>,
+    pub excerpts: Vec<String>,
+}
+
+impl SqliteStore {
+    /// Finds literal matches and applies the limit to sections, not chunks.
+    pub fn recall_sections(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<RecallSection>, StoreError> {
+        let query = query.trim();
+        if query.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        let (matches, literal) = if query.chars().count() < 3 {
+            (
+                "SELECT rowid, 0 AS score FROM chunks WHERE instr(lower(body), lower(?1)) > 0",
+                query.to_owned(),
+            )
+        } else {
+            (
+                "SELECT rowid, rank AS score FROM chunks_fts WHERE chunks_fts MATCH ?1",
+                format!("\"{}\"", query.replace('"', "\"\"")),
+            )
+        };
+        let sql = format!(
+            "WITH matches AS ({matches}),
+             selected AS (
+                 SELECT c.ko_id, min(m.score) AS best
+                 FROM matches m JOIN chunks c ON c.rowid = m.rowid
+                 JOIN knowledge_objects k ON k.ko_id = c.ko_id
+                 WHERE k.kind = ?2
+                 GROUP BY c.ko_id ORDER BY best, c.ko_id LIMIT ?3
+             )
+             SELECT k.ko_id, k.path, k.heading_path, k.content_hash, k.commit_sha, c.body
+             FROM selected s JOIN knowledge_objects k ON k.ko_id = s.ko_id
+             JOIN chunks c ON c.ko_id = s.ko_id JOIN matches m ON m.rowid = c.rowid
+             ORDER BY s.best, k.ko_id, c.rowid"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let mut rows = stmt.query(params![literal, kind_to_int(Kind::DocumentSection), limit])?;
+        let mut sections: Vec<RecallSection> = Vec::new();
+        let mut previous = None;
+        while let Some(row) = rows.next()? {
+            let id: Vec<u8> = row.get(0)?;
+            if previous.as_ref() != Some(&id) {
+                sections.push(RecallSection {
+                    path: row.get(1)?,
+                    heading: row.get(2)?,
+                    hash: row.get(3)?,
+                    commit: row.get(4)?,
+                    excerpts: Vec::new(),
+                });
+                previous = Some(id);
+            }
+            if let Some(section) = sections.last_mut() {
+                section.excerpts.push(row.get(5)?);
+            }
+        }
+        Ok(sections)
+    }
+}
+
 const MIGRATIONS: &[&str] = &[V1_DDL, V2_DDL];
 
 const V1_DDL: &str = "

@@ -12,7 +12,7 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 /// Busy timeout applied at open time, in milliseconds (design D5).
 ///
@@ -95,6 +95,19 @@ pub struct SqliteStore {
 }
 
 impl SqliteStore {
+    /// Opens an existing index without running migrations or creating a database.
+    pub fn open_read_only(path: &Path) -> Result<Self, StoreError> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        let version = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if version != crate::schema::SCHEMA_VERSION {
+            return Err(StoreError::Migration {
+                db_version: version,
+            });
+        }
+        Ok(Self { conn })
+    }
+
     /// Creates or opens the SQLite database at `path`.
     ///
     /// Idempotent: a fresh path creates a new database; an existing

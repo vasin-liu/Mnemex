@@ -255,6 +255,15 @@ fn content_hash(path: &Path, bytes: &[u8]) -> Result<ContentHash, IngestError> {
     })
 }
 
+/// Compares an indexed section with the same section in a decoded document.
+pub fn section_matches(path: &Path, text: &str, heading: &str, expected_hash: &[u8]) -> bool {
+    sections_from_text(&file_stem(path), text)
+        .iter()
+        .any(|section| {
+            section.heading_path == heading && sha256(section.body.as_bytes()) == expected_hash
+        })
+}
+
 fn object_id(relative_path: &str, heading_path: &str) -> KoId {
     let mut material = Vec::with_capacity(relative_path.len() + 1 + heading_path.len());
     material.extend_from_slice(relative_path.as_bytes());

@@ -1,0 +1,187 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn current_records_rank_ahead_of_historical_drafts() {
+        assert!(
+            source_rank("openspec/specs/example/spec.md", "")
+                < source_rank("docs/adr/ADR-010.md", "Accepted")
+        );
+        assert!(
+            source_rank("docs/adr/ADR-010.md", "Accepted")
+                < source_rank("docs/brainstorming/draft.md", "")
+        );
+        assert!(
+            source_rank("docs/adr/ADR-010.md", "Superseded")
+                > source_rank("docs/adr/ADR-010.md", "Accepted")
+        );
+    }
+}
+use std::error::Error;
+use std::path::{Component, Path};
+
+use mnemex_ingest::scan::section_matches;
+use mnemex_store::schema::RecallSection;
+use mnemex_store::sqlite::SqliteStore;
+
+const RESULT_LIMIT: usize = 10;
+
+pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let mut index_args = Vec::new();
+    let mut query = None;
+    for pair in args.chunks(2) {
+        let [flag, value] = pair else {
+            return Err("recall arguments require values".into());
+        };
+        if flag == "--query" {
+            if query.replace(value.trim()).is_some() {
+                return Err("recall accepts one --query".into());
+            }
+        } else {
+            index_args.extend_from_slice(pair);
+        }
+    }
+    let query = query
+        .filter(|value| !value.is_empty())
+        .ok_or("recall requires --query")?;
+    let (root, db) = super::parse_index(&index_args)?;
+    let root = root.canonicalize()?;
+    if !root.is_dir() {
+        return Err("recall requires a workspace directory".into());
+    }
+    let store = SqliteStore::open_read_only(&db)?;
+    let mut hits = store.recall_sections(query, 100)?;
+    if hits.is_empty() && query.chars().any(|ch| !ch.is_ascii()) {
+        // A mixed-language question can still identify an exact technical term.
+        let term = query
+            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '.')
+            .filter(|term| term.len() >= 3 && term.chars().any(|ch| ch.is_ascii_alphabetic()))
+            .max_by_key(|term| term.len());
+        if let Some(term) = term {
+            hits = store.recall_sections(term, 100)?;
+            if !hits.is_empty() {
+                println!("按技术术语匹配：{term}");
+            }
+        }
+    }
+    let mut evidence: Vec<_> = hits
+        .into_iter()
+        .map(|hit| {
+            let source = read_source(&root, Path::new(&hit.path));
+            let state = evidence_state(&hit, source.as_deref());
+            let status = source
+                .as_deref()
+                .and_then(adr_status)
+                .unwrap_or("")
+                .to_owned();
+            (hit, status, state)
+        })
+        .collect();
+    evidence.sort_by_key(|(hit, status, _)| source_rank(&hit.path, status));
+    evidence.truncate(RESULT_LIMIT);
+    if evidence.is_empty() {
+        println!("没有匹配证据");
+    }
+    for (hit, status, state) in &evidence {
+        let role = match source_rank(&hit.path, status) {
+            0 => "规范",
+            1 => "已接受 ADR",
+            3 => "历史材料",
+            _ => "文档",
+        };
+        println!("[{role}] {} · {}", hit.path, hit.heading);
+        match &hit.commit {
+            Some(bytes) => {
+                let commit: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+                println!("索引提交 {commit}");
+            }
+            None => println!("未绑定提交"),
+        }
+        println!("{state}");
+        if let Some(target) = replacement_target(&hit.path, status)
+            && *state == "章节与索引一致"
+            && let Some((replacement, _, _)) = evidence.iter().find(|(other, status, state)| {
+                other.path == target
+                    && source_rank(&other.path, status) == 1
+                    && *state == "章节与索引一致"
+            })
+        {
+            println!(
+                "已被取代 · {} → {} · {}",
+                hit.path, replacement.path, replacement.heading
+            );
+        }
+        for excerpt in &hit.excerpts {
+            println!("{excerpt}");
+        }
+    }
+    Ok(())
+}
+
+fn adr_status(text: &str) -> Option<&str> {
+    let mut lines = text.lines();
+    lines.find(|line| matches!(line.trim(), "## 状态" | "## Status"))?;
+    lines
+        .map(str::trim)
+        .take_while(|line| !line.starts_with('#'))
+        .find(|line| !line.is_empty())
+}
+
+fn replacement_target(path: &str, status: &str) -> Option<String> {
+    if !path.starts_with("docs/adr/") {
+        return None;
+    }
+    let (_, target) = status.strip_prefix("Superseded by [")?.split_once("](")?;
+    let target = target.strip_suffix(')')?;
+    let target = target.strip_prefix("./").unwrap_or(target);
+    if !target.starts_with("ADR-") || !target.ends_with(".md") || target.contains(['/', '\\']) {
+        return None;
+    }
+    Some(format!("docs/adr/{target}"))
+}
+
+fn source_rank(path: &str, status: &str) -> u8 {
+    if path.starts_with("openspec/specs/") {
+        0
+    } else if path.starts_with("docs/adr/") && status.eq_ignore_ascii_case("Accepted") {
+        1
+    } else if path.starts_with("docs/brainstorming/")
+        || path.starts_with("openspec/changes/archive/")
+    {
+        3
+    } else {
+        2
+    }
+}
+
+fn read_source(root: &Path, relative: &Path) -> Option<String> {
+    if !relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return None;
+    }
+    let path = root.join(relative).canonicalize().ok()?;
+    if !path.starts_with(root) || !path.is_file() {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+fn evidence_state(section: &RecallSection, text: Option<&str>) -> &'static str {
+    match text {
+        None => "无法核验",
+        Some(text)
+            if section_matches(
+                Path::new(&section.path),
+                text,
+                &section.heading,
+                &section.hash,
+            ) =>
+        {
+            "章节与索引一致"
+        }
+        Some(_) => "来源已变化，需复核",
+    }
+}
