@@ -6,10 +6,10 @@ fn recalls_current_and_superseded_decisions_without_reindexing() {
     fs::create_dir_all(root.join("docs/adr")).unwrap();
     let old = root.join("docs/adr/ADR-001.md");
     let current = root.join("docs/adr/ADR-002.md");
-    fs::write(&old, "# ADR-001\n\n## 状态\n\nSuperseded by [ADR-002](ADR-002.md)\n\n## 决策\n\n解码约束使用旧规则。\n").unwrap();
+    fs::write(&old, "# ADR-001：ArchivedTitle\n\n## 状态\n\nSuperseded by [ADR-002](ADR-002.md)\n\n## 决策\n\n解码约束使用旧规则。\n").unwrap();
     fs::write(
         &current,
-        "# ADR-002\n\n## 状态\n\nAccepted\n\n## 决策\n\n解码约束使用现行规则。\n",
+        "# ADR-002：TitleOnly / 解码约束\n\n## 状态\n\nAccepted\n\n## 决策\n\n解码约束使用现行规则。\n",
     )
     .unwrap();
     fs::create_dir_all(root.join("openspec/changes/archive")).unwrap();
@@ -85,7 +85,25 @@ fn recalls_current_and_superseded_decisions_without_reindexing() {
     assert!(hits.contains("索引提交"));
     assert!(hits.contains("使用现行规则"));
     assert!(run("recall", &["--query", "为什么使用 Accepted？"]).contains("按技术术语匹配"));
-    fs::write(&current, "# ADR-002\n\n## 决策\n\n内容变化。\n").unwrap();
+    let title_only = run("recall", &["--query", "TitleOnly"]);
+    assert!(
+        title_only.contains("按 ADR 标题匹配") && title_only.contains("使用现行规则"),
+        "{title_only}"
+    );
+    assert!(title_only.contains("索引提交") && title_only.contains("章节与索引一致"));
+    assert!(run("recall", &["--query", "ArchivedTitle"]).contains("没有匹配证据"));
+    assert_eq!(
+        hits.matches("[已接受 ADR] docs/adr/ADR-002.md · ADR-002：TitleOnly / 解码约束/决策\n")
+            .count(),
+        1
+    );
+    fs::write(
+        &current,
+        "# ADR-002：TitleOnly / 解码约束\n\n## 状态\n\nAccepted\n\n## 决策\n\n内容变化。\n",
+    )
+    .unwrap();
+    let stale_title = run("recall", &["--query", "TitleOnly"]);
+    assert!(stale_title.contains("来源已变化，需复核") && stale_title.contains("索引提交"));
     assert!(run("recall", &["--query", "解码约束"]).contains("来源已变化"));
     fs::remove_file(&current).unwrap();
     assert!(run("recall", &["--query", "解码约束"]).contains("无法核验"));

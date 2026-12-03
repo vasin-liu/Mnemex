@@ -115,8 +115,52 @@ impl SqliteStore {
              JOIN chunks c ON c.ko_id = s.ko_id JOIN matches m ON m.rowid = c.rowid
              ORDER BY s.best, k.ko_id, c.rowid"
         );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let mut rows = stmt.query(params![literal, kind_to_int(Kind::DocumentSection), limit])?;
+        self.read_recall_sections(&sql, &literal, limit)
+    }
+
+    /// Finds indexed ADR decision sections whose document title contains the query.
+    pub fn recall_adr_titles(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<RecallSection>, StoreError> {
+        let query = query.trim();
+        if query.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        // Match the decision's status sibling using its complete parent heading.
+        // A document title can itself contain slashes.
+        let sql = "WITH decisions AS (
+                     SELECT ko_id, path, heading_path, content_hash, commit_sha,
+                            substr(heading_path, 1, length(heading_path) - length('/决策')) AS parent
+                     FROM knowledge_objects
+                     WHERE kind = ?2 AND path GLOB 'docs/adr/ADR-*.md'
+                       AND substr(heading_path, -length('/决策')) = '/决策'
+                   ),
+                   selected AS (
+                     SELECT d.* FROM decisions d
+                     WHERE instr(lower(d.parent), lower(?1)) > 0
+                       AND EXISTS (
+                         SELECT 1 FROM knowledge_objects s
+                         WHERE s.kind = ?2 AND s.path = d.path
+                           AND s.heading_path IN (d.parent || '/状态', d.parent || '/Status')
+                       )
+                     ORDER BY d.path, d.ko_id LIMIT ?3
+                   )
+                   SELECT s.ko_id, s.path, s.heading_path, s.content_hash, s.commit_sha, c.body
+                   FROM selected s JOIN chunks c ON c.ko_id = s.ko_id
+                   ORDER BY s.path, s.ko_id, c.rowid";
+        self.read_recall_sections(sql, query, limit)
+    }
+
+    fn read_recall_sections(
+        &self,
+        sql: &str,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<RecallSection>, StoreError> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let mut rows = stmt.query(params![query, kind_to_int(Kind::DocumentSection), limit])?;
         let mut sections: Vec<RecallSection> = Vec::new();
         let mut previous = None;
         while let Some(row) = rows.next()? {

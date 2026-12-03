@@ -125,19 +125,21 @@ pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             println!("按技术术语匹配：{term}");
         }
     }
-    let mut evidence: Vec<_> = hits
-        .into_iter()
-        .map(|hit| {
-            let source = read_source(&root, Path::new(&hit.path));
-            let state = evidence_state(&hit, source.as_deref());
-            let status = source
-                .as_deref()
-                .and_then(adr_status)
-                .unwrap_or("")
-                .to_owned();
-            (hit, status, state)
-        })
-        .collect();
+    let mut evidence: Vec<_> = hits.into_iter().map(|hit| verify_hit(&root, hit)).collect();
+    let mut title_matches = BTreeMap::new();
+    for hit in store.recall_adr_titles(query, CANDIDATE_LIMIT)? {
+        if evidence
+            .iter()
+            .any(|(existing, _, _)| same_section(existing, &hit))
+        {
+            continue;
+        }
+        let candidate = verify_hit(&root, hit);
+        if source_rank(&candidate.0.path, &candidate.1) == 1 {
+            title_matches.insert(candidate.0.path.clone(), candidate.0.heading.clone());
+            evidence.push(candidate);
+        }
+    }
     evidence.sort_by_key(|(hit, status, _)| source_rank(&hit.path, status));
     reorder_adr_sections(&mut evidence);
     evidence.truncate(RESULT_LIMIT);
@@ -160,6 +162,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             None => println!("未绑定提交"),
         }
         println!("{state}");
+        if title_matches.get(&hit.path) == Some(&hit.heading) {
+            println!("按 ADR 标题匹配");
+        }
         if let Some(target) = replacement_target(&hit.path, status)
             && *state == "章节与索引一致"
             && let Some((replacement, _, _)) = evidence.iter().find(|(other, status, state)| {
@@ -180,6 +185,17 @@ pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn verify_hit(root: &Path, hit: RecallSection) -> Evidence {
+    let source = read_source(root, Path::new(&hit.path));
+    let state = evidence_state(&hit, source.as_deref());
+    let status = source
+        .as_deref()
+        .and_then(adr_status)
+        .unwrap_or("")
+        .to_owned();
+    (hit, status, state)
+}
+
 fn supplemental_term<'a>(query: &'a str, literal: &[RecallSection]) -> Option<&'a str> {
     if query.is_ascii() || literal.iter().any(|hit| !is_historical_source(&hit.path)) {
         return None;
@@ -192,13 +208,14 @@ fn supplemental_term<'a>(query: &'a str, literal: &[RecallSection]) -> Option<&'
 
 fn merge_hits(literal: &mut Vec<RecallSection>, supplemental: Vec<RecallSection>) {
     for hit in supplemental {
-        if !literal
-            .iter()
-            .any(|existing| existing.path == hit.path && existing.heading == hit.heading)
-        {
+        if !literal.iter().any(|existing| same_section(existing, &hit)) {
             literal.push(hit);
         }
     }
+}
+
+fn same_section(left: &RecallSection, right: &RecallSection) -> bool {
+    left.path == right.path && left.heading == right.heading
 }
 
 fn is_formal_decision(heading: &str) -> Option<bool> {

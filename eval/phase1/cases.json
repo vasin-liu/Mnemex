@@ -167,7 +167,7 @@
     {
       "id": "recall-02",
       "category": "recall",
-      "query": "pending_vectors",
+      "query": "哈希校验",
       "expected": {
         "path": "docs/adr/ADR-002-dual-store-consistency.md",
         "heading": "决策"
@@ -311,7 +311,7 @@
     {
       "id": "freshness-02",
       "category": "freshness",
-      "query": "pending_vectors",
+      "query": "哈希校验",
       "expected": {
         "path": "docs/adr/ADR-002-dual-store-consistency.md",
         "heading": "决策",
