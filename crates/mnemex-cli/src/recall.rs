@@ -2,6 +2,68 @@
 mod tests {
     use super::*;
 
+    fn hit(path: &str, heading: &str) -> RecallSection {
+        RecallSection {
+            path: path.into(),
+            heading: heading.into(),
+            hash: Vec::new(),
+            commit: None,
+            excerpts: vec!["literal evidence".into()],
+        }
+    }
+
+    #[test]
+    fn term_lookup_is_limited_to_mixed_queries_without_nonhistorical_hits() {
+        let query = "为什么使用 DecisionToken？";
+        let history = hit("openspec/changes/archive/verification.md", "Verification");
+        let current = hit("docs/adr/ADR-010.md", "ADR-010/决策");
+        assert_eq!(supplemental_term(query, &[]), Some("DecisionToken"));
+        assert_eq!(supplemental_term(query, &[history]), Some("DecisionToken"));
+        assert_eq!(supplemental_term(query, &[current]), None);
+        assert_eq!(supplemental_term("DecisionToken", &[]), None);
+    }
+
+    #[test]
+    fn merging_keeps_literal_evidence_and_adds_only_new_sections() {
+        let mut literal = vec![hit("docs/a.md", "A")];
+        let mut duplicate = hit("docs/a.md", "A");
+        duplicate.excerpts = vec!["term evidence".into()];
+        merge_hits(&mut literal, vec![duplicate, hit("docs/a.md", "B")]);
+        assert_eq!(literal.len(), 2);
+        assert_eq!(literal[0].excerpts, ["literal evidence"]);
+        assert_eq!(literal[1].heading, "B");
+    }
+
+    #[test]
+    fn competing_sections_reorder_in_their_own_slots_before_truncation() {
+        let path = "docs/adr/ADR-010.md";
+        let mut evidence: Vec<_> = (0..RESULT_LIMIT - 1)
+            .map(|_| {
+                (
+                    hit("docs/adr/ADR-009.md", "ADR-009/决策"),
+                    "Accepted".into(),
+                    "",
+                )
+            })
+            .collect();
+        evidence.extend([
+            (hit(path, "ADR-010/备选方案/决策"), "Accepted".into(), ""),
+            (
+                hit("docs/adr/ADR-011.md", "ADR-011/决策"),
+                "Accepted".into(),
+                "",
+            ),
+            (hit(path, "ADR-010/决策/约束"), "Accepted".into(), ""),
+        ]);
+        reorder_adr_sections(&mut evidence);
+        assert_eq!(evidence[RESULT_LIMIT - 1].0.heading, "ADR-010/决策/约束");
+        assert_eq!(evidence[RESULT_LIMIT].0.path, "docs/adr/ADR-011.md");
+        assert_eq!(
+            evidence[RESULT_LIMIT + 1].0.heading,
+            "ADR-010/备选方案/决策"
+        );
+    }
+
     #[test]
     fn current_records_rank_ahead_of_historical_drafts() {
         assert!(
@@ -18,6 +80,7 @@ mod tests {
         );
     }
 }
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Component, Path};
 
@@ -26,6 +89,9 @@ use mnemex_store::schema::RecallSection;
 use mnemex_store::sqlite::SqliteStore;
 
 const RESULT_LIMIT: usize = 10;
+const CANDIDATE_LIMIT: u32 = 100;
+
+type Evidence = (RecallSection, String, &'static str);
 
 pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut index_args = Vec::new();
@@ -51,18 +117,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         return Err("recall requires a workspace directory".into());
     }
     let store = SqliteStore::open_read_only(&db)?;
-    let mut hits = store.recall_sections(query, 100)?;
-    if hits.is_empty() && query.chars().any(|ch| !ch.is_ascii()) {
-        // A mixed-language question can still identify an exact technical term.
-        let term = query
-            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '.')
-            .filter(|term| term.len() >= 3 && term.chars().any(|ch| ch.is_ascii_alphabetic()))
-            .max_by_key(|term| term.len());
-        if let Some(term) = term {
-            hits = store.recall_sections(term, 100)?;
-            if !hits.is_empty() {
-                println!("按技术术语匹配：{term}");
-            }
+    let mut hits = store.recall_sections(query, CANDIDATE_LIMIT)?;
+    if let Some(term) = supplemental_term(query, &hits) {
+        let literal_count = hits.len();
+        merge_hits(&mut hits, store.recall_sections(term, CANDIDATE_LIMIT)?);
+        if hits.len() > literal_count {
+            println!("按技术术语匹配：{term}");
         }
     }
     let mut evidence: Vec<_> = hits
@@ -79,6 +139,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         })
         .collect();
     evidence.sort_by_key(|(hit, status, _)| source_rank(&hit.path, status));
+    reorder_adr_sections(&mut evidence);
     evidence.truncate(RESULT_LIMIT);
     if evidence.is_empty() {
         println!("没有匹配证据");
@@ -119,6 +180,56 @@ pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn supplemental_term<'a>(query: &'a str, literal: &[RecallSection]) -> Option<&'a str> {
+    if query.is_ascii() || literal.iter().any(|hit| !is_historical_source(&hit.path)) {
+        return None;
+    }
+    query
+        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '.')
+        .filter(|term| term.len() >= 3 && term.chars().any(|ch| ch.is_ascii_alphabetic()))
+        .max_by_key(|term| term.len())
+}
+
+fn merge_hits(literal: &mut Vec<RecallSection>, supplemental: Vec<RecallSection>) {
+    for hit in supplemental {
+        if !literal
+            .iter()
+            .any(|existing| existing.path == hit.path && existing.heading == hit.heading)
+        {
+            literal.push(hit);
+        }
+    }
+}
+
+fn is_formal_decision(heading: &str) -> Option<bool> {
+    heading.split('/').find_map(|part| match part {
+        "决策" => Some(true),
+        "备选方案" => Some(false),
+        _ => None,
+    })
+}
+
+fn reorder_adr_sections(evidence: &mut [Evidence]) {
+    let mut adr_slots = BTreeMap::<String, Vec<usize>>::new();
+    for (slot, (hit, status, _)) in evidence.iter().enumerate() {
+        if source_rank(&hit.path, status) == 1 && is_formal_decision(&hit.heading).is_some() {
+            adr_slots.entry(hit.path.clone()).or_default().push(slot);
+        }
+    }
+    // Stably move decisions forward using only slots belonging to this ADR.
+    for slots in adr_slots.values() {
+        let mut decision_count = 0;
+        for (index, &slot) in slots.iter().enumerate() {
+            if is_formal_decision(&evidence[slot].0.heading) == Some(true) {
+                for position in (decision_count..index).rev() {
+                    evidence.swap(slots[position], slots[position + 1]);
+                }
+                decision_count += 1;
+            }
+        }
+    }
+}
+
 fn adr_status(text: &str) -> Option<&str> {
     let mut lines = text.lines();
     lines.find(|line| matches!(line.trim(), "## 状态" | "## Status"))?;
@@ -146,13 +257,15 @@ fn source_rank(path: &str, status: &str) -> u8 {
         0
     } else if path.starts_with("docs/adr/") && status.eq_ignore_ascii_case("Accepted") {
         1
-    } else if path.starts_with("docs/brainstorming/")
-        || path.starts_with("openspec/changes/archive/")
-    {
+    } else if is_historical_source(path) {
         3
     } else {
         2
     }
+}
+
+fn is_historical_source(path: &str) -> bool {
+    path.starts_with("docs/brainstorming/") || path.starts_with("openspec/changes/archive/")
 }
 
 fn read_source(root: &Path, relative: &Path) -> Option<String> {

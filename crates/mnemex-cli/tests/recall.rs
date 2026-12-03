@@ -12,6 +12,17 @@ fn recalls_current_and_superseded_decisions_without_reindexing() {
         "# ADR-002\n\n## 状态\n\nAccepted\n\n## 决策\n\n解码约束使用现行规则。\n",
     )
     .unwrap();
+    fs::create_dir_all(root.join("openspec/changes/archive")).unwrap();
+    fs::write(
+        root.join("openspec/changes/archive/verification.md"),
+        "# Recall verification\n\n为什么使用 DecisionToken？\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("docs/adr/ADR-003.md"),
+        "# ADR-003\n\n## 状态\n\nAccepted\n\n## 备选方案\n\nDecisionToken\n\n## 决策\n\n保留 DecisionToken 作为本地决策证据。\n",
+    )
+    .unwrap();
     for args in [
         &["init", "-q"][..],
         &["add", "docs/adr/ADR-002.md"],
@@ -55,6 +66,18 @@ fn recalls_current_and_superseded_decisions_without_reindexing() {
         String::from_utf8(result.stdout).unwrap()
     };
     run("index", &[]);
+    let mixed_hits = run("recall", &["--query", "为什么使用 DecisionToken？"]);
+    let term_hits = run("recall", &["--query", "DecisionToken"]);
+    let decision = "docs/adr/ADR-003.md · ADR-003/决策";
+    let alternative = "docs/adr/ADR-003.md · ADR-003/备选方案";
+    let history = "openspec/changes/archive/verification.md · Recall verification";
+    assert!(
+        mixed_hits.contains("按技术术语匹配：DecisionToken")
+            && mixed_hits.matches(history).count() == 1
+            && matches!((mixed_hits.find(decision), mixed_hits.find(history)), (Some(a), Some(b)) if a < b)
+            && matches!((term_hits.find(decision), term_hits.find(alternative)), (Some(a), Some(b)) if a < b),
+        "Mixed query:\n{mixed_hits}\nTerm query:\n{term_hits}"
+    );
     let hits = run("recall", &["--query", "解码约束"]);
     assert!(hits.find("ADR-002.md").unwrap() < hits.find("ADR-001.md").unwrap());
     assert!(hits.contains("已被取代"));
