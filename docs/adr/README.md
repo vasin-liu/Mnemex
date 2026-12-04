@@ -19,4 +19,6 @@
 | [ADR-012](./ADR-012-scan-pages.md) | 扫描页策略 | Accepted | v3.1 §八 |
 | [ADR-013](./ADR-013-index-source.md) | 索引来源选型 | Accepted | v3 §4.4；ADR-009；spike |
 | [ADR-014](./ADR-014-windows-sidecar-job.md) | Windows sidecar 进程纳管 | Accepted | v3.1 §三、§十；ADR-004 |
+| [ADR-015](./ADR-015-cbm-native-admission-deferred.md) | 暂缓 codebase-memory-mcp 原生依赖准入 | Accepted | ADR-013；v3 §4.4、§八 |
+| [ADR-016](./ADR-016-phase1-rust-thin-index.md) | Phase 1 Rust 结构索引采用自研薄索引 | Accepted | ADR-008、ADR-013、ADR-015；v3 §4.1、§4.4 |
 | [OBSERVATION-gpui](./OBSERVATION-gpui.md) | GPUI 观察记录（不占编号） | 观察 | v3.1 §七 |

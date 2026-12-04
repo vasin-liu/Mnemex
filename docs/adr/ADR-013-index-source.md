@@ -4,6 +4,8 @@
 
 Accepted
 
+Phase 1 的 Rust 结构索引来源由 [ADR-016](./ADR-016-phase1-rust-thin-index.md) 替代。本文保留原选型及其验证依据。
+
 ## 背景
 
 文本摄取已能写入文档章节与 `commit_sha`，代码解析仍是占位。ADR-009 要求 Phase 0 结束前二选一：自研薄索引，或包装 Apache-2.0 / MIT 外部索引器。本记录是该决策门的结论页，不改写 ADR-009。
