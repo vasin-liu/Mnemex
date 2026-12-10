@@ -227,7 +227,7 @@ fn file_stem(path: &Path) -> String {
     }
 }
 
-fn modified_millis(path: &Path) -> Result<UnixMillis, IngestError> {
+pub(crate) fn modified_millis(path: &Path) -> Result<UnixMillis, IngestError> {
     let modified = std::fs::metadata(path)
         .and_then(|meta| meta.modified())
         .map_err(|source| IngestError::Unreadable {
@@ -241,14 +241,14 @@ fn modified_millis(path: &Path) -> Result<UnixMillis, IngestError> {
     Ok(UnixMillis::new(millis))
 }
 
-fn sha256(bytes: &[u8]) -> [u8; 32] {
+pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
     let digest = Sha256::digest(bytes);
     let mut out = [0u8; 32];
     out.copy_from_slice(digest.as_slice());
     out
 }
 
-fn content_hash(path: &Path, bytes: &[u8]) -> Result<ContentHash, IngestError> {
+pub(crate) fn content_hash(path: &Path, bytes: &[u8]) -> Result<ContentHash, IngestError> {
     ContentHash::new(sha256(bytes).to_vec()).map_err(|_| IngestError::Unreadable {
         path: path.to_path_buf(),
         source: std::io::Error::new(ErrorKind::InvalidData, "content hash was empty"),
@@ -280,7 +280,7 @@ fn chunk_id(ko: &KoId, ordinal: u32, hash: &ContentHash) -> ChunkId {
     ChunkId::new(first16(&sha256(&material)))
 }
 
-fn first16(digest: &[u8; 32]) -> [u8; 16] {
+pub(crate) fn first16(digest: &[u8; 32]) -> [u8; 16] {
     let mut id = [0u8; 16];
     id.copy_from_slice(&digest[..16]);
     id

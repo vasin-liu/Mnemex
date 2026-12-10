@@ -183,7 +183,7 @@ impl SqliteStore {
     }
 }
 
-const MIGRATIONS: &[&str] = &[V1_DDL, V2_DDL];
+const MIGRATIONS: &[&str] = &[V1_DDL, V2_DDL, crate::rust_structure::DDL];
 
 const V1_DDL: &str = "
 CREATE TABLE knowledge_objects (
@@ -601,7 +601,7 @@ impl SqliteStore {
     }
 }
 
-fn insert_object(conn: &Connection, ko: &StoredKo) -> Result<(), StoreError> {
+pub(crate) fn insert_object(conn: &Connection, ko: &StoredKo) -> Result<(), StoreError> {
     let row = object_row(ko)?;
     let params: [&dyn rusqlite::types::ToSql; 26] = [
         &row.ko_id,
@@ -635,7 +635,7 @@ fn insert_object(conn: &Connection, ko: &StoredKo) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn append_event_row(conn: &Connection, event: &KnowledgeEvent) -> Result<i64, StoreError> {
+pub(crate) fn append_event_row(conn: &Connection, event: &KnowledgeEvent) -> Result<i64, StoreError> {
     let (kind, useful) = event_kind_to_cols(event.kind());
     conn.execute(
         "INSERT INTO knowledge_events (ko_id, kind, at, source, useful) \
@@ -1316,7 +1316,7 @@ mod tests {
 
         let store = SqliteStore::open(&db).expect("upgrade");
         let version: i64 = store.query_scalar("PRAGMA user_version").expect("version");
-        assert_eq!(version, 2);
+        assert_eq!(version, i64::from(SCHEMA_VERSION));
         assert_eq!(
             store.chunk_body(&old_id).expect("old body"),
             Some(String::new())
@@ -1331,8 +1331,8 @@ mod tests {
         drop(store);
 
         let store = SqliteStore::open(&db).expect("reopen");
-        let version: i64 = store.query_scalar("PRAGMA user_version").expect("version");
-        assert_eq!(version, 2);
+        let reopened_version: i64 = store.query_scalar("PRAGMA user_version").expect("version");
+        assert_eq!(reopened_version, version);
         assert_eq!(
             store.chunk_body(&new_id).expect("kept body"),
             Some("kept-body".to_string())

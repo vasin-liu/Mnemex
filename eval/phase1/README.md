@@ -18,9 +18,17 @@ $report = Join-Path $env:TEMP 'mnemex-phase1-full.json'
 ./eval/phase1/Run.ps1 -Binary $binary -BinaryRevision $revision -Report $report
 ```
 
-复跑时可用 `-Compare` 指向此前用同版题库生成的报告。`regressions` 提供从通过变为失败的案例及本次证据。报告同时记录题库哈希、资料提交、被测源码提交和二进制哈希。
+复跑时可用 `-Compare` 指向此前用同版题库生成的报告。`regressions` 提供从通过变为失败的案例及本次证据。报告同时记录题库哈希、资料提交、被测源码提交和二进制哈希。验证未提交的工作树时传入 `-WorkingTree`，此时 `-BinaryRevision` 记录工作树基于的提交。
 
-报告逐题保留预期证据、实际输出和判定理由。运行结束并生成报告后，可通过 `gate` 检查完整门禁状态。结构入口尚未接入时，结构案例记为阻塞，调用边作为结构查询的子集单列。冒烟运行只覆盖题库子集。
+报告逐题保留预期证据、实际输出和判定理由。结构题通过正式 `structure` 入口运行，按固定源码核对定义和调用位置。缺少该命令的历史二进制将结构题记为阻塞。调用边作为结构题的子集单列，冒烟运行只覆盖题库子集。
+
+索引后可用以下命令直接查询。符号和调用方支持简单名称及完整限定名称。结果以 UTF-8 制表符分列，字段内的反斜杠、制表符和换行采用反斜杠转义。字节范围使用零基半开区间，行列从 1 开始。未解析引用保留调用位置，目标列为空。
+
+```powershell
+mnemex index --dir . --db index.sqlite
+mnemex structure --dir . --db index.sqlite --symbol main
+mnemex structure --dir . --db index.sqlite --caller index
+```
 
 ## 首份基线
 

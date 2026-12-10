@@ -100,7 +100,7 @@ impl SqliteStore {
         let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))?;
         let version = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if version != crate::schema::SCHEMA_VERSION {
+        if !(2..=crate::schema::SCHEMA_VERSION).contains(&version) {
             return Err(StoreError::Migration {
                 db_version: version,
             });

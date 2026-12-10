@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$BinaryRevision,
     [Parameter(Mandatory)][string]$Report,
     [string]$Compare,
+    [switch]$WorkingTree,
     [switch]$Smoke
 )
 $ErrorActionPreference = 'Stop'
@@ -27,8 +28,9 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 }
 
 function New-IndexedSnapshot([string]$Name) {
-    $snapshot = Join-Path $temp $Name
-    $database = Join-Path $temp "$Name.sqlite"
+    $identity = "$Name-$([guid]::NewGuid())"
+    $snapshot = Join-Path $temp $identity
+    $database = Join-Path $temp "$identity.sqlite"
     $null = Invoke-Checked git @('-c', 'core.autocrlf=false', 'clone', '--quiet', '--shared', '--no-checkout', '--', $repo, $snapshot)
     $null = Invoke-Checked git @('-C', $snapshot, '-c', 'core.autocrlf=false', 'checkout', '--quiet', '--detach', $corpus.revision)
     $null = Invoke-Checked $Binary @('index', '--dir', $snapshot, '--db', $database)
@@ -57,23 +59,32 @@ try {
         $result = [ordered]@{
             id = $case.id; category = $case.category; query = $case.query
             expected = $case.expected; mutation = $case.mutation
-            status = 'blocked'; reason = '结构查询入口待 ADR-013 接入'; output = @()
+            status = 'fail'; reason = ''; output = @()
         }
-        if ($case.category -cne 'structure') {
-            try {
-                if ($case.mutation) {
-                    $snapshot = New-IndexedSnapshot $case.id
-                    Update-Snapshot $snapshot.dir $case.mutation
-                } else {
-                    if (!$cleanSnapshot) { $cleanSnapshot = New-IndexedSnapshot 'recall' }
-                    $snapshot = $cleanSnapshot
-                }
+        try {
+            if ($case.mutation) {
+                $snapshot = New-IndexedSnapshot $case.id
+                Update-Snapshot $snapshot.dir $case.mutation
+            } else {
+                if (!$cleanSnapshot) { $cleanSnapshot = New-IndexedSnapshot 'clean' }
+                $snapshot = $cleanSnapshot
+            }
+            if ($case.category -ceq 'structure') {
+                $query = if ($case.expected.symbol) { @('--symbol', $case.expected.symbol) }
+                    else { @('--caller', $case.expected.caller) }
+                $result.output = @(Invoke-Checked $Binary (@('structure', '--dir', $snapshot.dir, '--db', $snapshot.db) + $query))
+                $verdict = Measure-Structure $case.expected $result.output $snapshot.dir
+            } else {
                 $result.output = @(Invoke-Checked $Binary @('recall', '--dir', $snapshot.dir, '--db', $snapshot.db, '--query', $case.query))
                 $verdict = Measure-Recall $case.expected $result.output
-                $result.status = $verdict.status
-                $result.reason = $verdict.reason
-            } catch {
-                $result.status = 'fail'
+            }
+            $result.status = $verdict.status
+            $result.reason = $verdict.reason
+        } catch {
+            if ($case.category -ceq 'structure' -and $_.Exception.Message.Contains('unknown command `structure`')) {
+                $result.status = 'blocked'
+                $result.reason = '被测 CLI 缺少结构查询入口'
+            } else {
                 $result.reason = "执行异常。$($_.Exception.Message.Replace($temp, '<临时目录>'))"
             }
         }
@@ -102,6 +113,7 @@ $baseline = [ordered]@{
     corpusRevision = $corpus.revision
     corpusHash = $corpusHash
     binaryRevision = $BinaryRevision
+    binaryWorkingTree = [bool]$WorkingTree
     binaryVersion = $binaryVersion -join ' '
     binaryHash = (Get-FileHash -LiteralPath $Binary).Hash
     mode = $(if ($Smoke) { 'smoke' } else { 'full' })

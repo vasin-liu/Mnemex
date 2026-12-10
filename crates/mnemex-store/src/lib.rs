@@ -8,6 +8,7 @@
 //! edges). The vector store is a derived index that can be dropped and fully
 //! rebuilt from SQLite at any time.
 
+pub mod rust_structure;
 pub mod schema;
 pub mod sqlite;
 pub mod vector;

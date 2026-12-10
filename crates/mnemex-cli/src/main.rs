@@ -16,6 +16,7 @@ use mnemex_store::schema::{DocumentSync, NewDocumentSection, StoredKo, SyncChunk
 use mnemex_store::sqlite::{SqliteStore, StoreError};
 
 mod recall;
+mod structure;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -31,6 +32,13 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("index") => index(&args[1..]),
+        Some("structure") => match structure::run(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("mnemex: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Some("recall") => match recall::run(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
@@ -65,6 +73,13 @@ fn index(args: &[String]) -> ExitCode {
         eprintln!("mnemex: {err}");
         return ExitCode::FAILURE;
     }
+    let structure = match structure::Plan::scan(&dir) {
+        Ok(structure) => structure,
+        Err(error) => {
+            eprintln!("mnemex: Rust structure scan failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let store = match SqliteStore::open(&db) {
         Ok(store) => store,
         Err(err) => {
@@ -74,6 +89,10 @@ fn index(args: &[String]) -> ExitCode {
     };
     if let Err(err) = sync_sections(&store, &report) {
         eprintln!("mnemex: {err}");
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = structure.write(&store) {
+        eprintln!("mnemex: Rust structure update failed: {error}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
@@ -187,6 +206,7 @@ fn print_help() {
          \x20 mnemex [--version | --help]\n\
          \x20 mnemex index --dir <directory> --db <database>\n\
          \x20 mnemex recall --dir <directory> --db <database> --query <text>\n\
+         \x20 mnemex structure --dir <directory> --db <database> (--symbol <name> | --caller <name>)\n\
          \n\
          Scope: the workspace path (plus optional branch/commit) that callers\n\
          pass explicitly on every request. Mnemex never mints scope handles;\n\

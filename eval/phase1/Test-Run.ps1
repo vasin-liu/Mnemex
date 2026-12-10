@@ -13,13 +13,13 @@ try {
     if ($freshness.status -cne 'pass' -or $freshness.output -cnotcontains "索引提交 $sourceRevision") {
         throw "Expected modified source to remain associated with its original index. $($freshness.reason)"
     }
-    if (($report.results | Where-Object id -ceq 'structure-01').status -cne 'blocked') {
-        throw 'Expected structural coverage to be reported as blocked'
+    if (($report.results | Where-Object id -ceq 'structure-01').status -cne 'pass') {
+        throw 'Expected the production CLI to return the pinned definition'
     }
     $incompatibleBinary = (Get-Command git -CommandType Application | Select-Object -First 1).Source
     & "$PSScriptRoot/Run.ps1" -Binary $incompatibleBinary -BinaryRevision $revision -Report $reportPath -Smoke
     $failures = (Get-Content -Raw -LiteralPath $reportPath | ConvertFrom-Json).results | Where-Object status -ceq 'fail'
-    if (@($failures).Count -ne 2 -or @($failures | Where-Object reason -like '*index exited*').Count -ne 2) {
+    if (@($failures).Count -ne 3 -or @($failures | Where-Object reason -like '*index exited*').Count -ne 3) {
         throw 'Expected failed index commands to be traceable'
     }
 } finally {

@@ -24,3 +24,33 @@ $current = @{corpusHash = 'same'; results = @(@{id = 'recall-01'; status = 'fail
 if ((Find-Regressions $prior $current).id -cne 'recall-01') { throw 'Expected regression by case ID' }
 $current.corpusHash = 'different'
 if (Find-Regressions $prior $current) { throw 'Expected changed corpus to be incomparable' }
+
+$expectedSymbol = @{path = 'sample.rs'; symbol = 'entry'}
+if ((Measure-Structure $expectedSymbol @('symbol') $PSScriptRoot).status -cne 'fail') {
+    throw 'Expected missing structural evidence to fail'
+}
+
+$sampleDir = Join-Path ([IO.Path]::GetTempPath()) "mnemex-structure-evidence-$([guid]::NewGuid())"
+$null = New-Item -ItemType Directory -Path $sampleDir
+try {
+    $sample = "fn entry() { work(); }`nfn work() {}"
+    [IO.File]::WriteAllText((Join-Path $sampleDir 'sample.rs'), $sample)
+    $expectedCall = @{path = 'sample.rs'; caller = 'entry'; callee = 'work'; callsite = 'work();'}
+    $header = 'caller', 'callee', 'target', 'path', 'start_byte', 'end_byte', 'line', 'column',
+        'target_path', 'target_start_byte', 'target_end_byte', 'target_line', 'target_column', 'expression', 'basis'
+    $call = $sample.IndexOf('work()')
+    $definition = $sample.IndexOf('fn work')
+    $row = 'sample::entry', 'work', 'sample::work', 'sample.rs', $call, ($call + 6), 1, ($call + 1),
+        'sample.rs', $definition, $sample.Length, 2, 1, 'work()', 'module scope'
+    if ((Measure-Structure $expectedCall @(($header -join "`t"), ($row -join "`t")) $sampleDir).status -cne 'pass') {
+        throw 'Expected exact call and target ranges to pass'
+    }
+    $row[10] = $definition + 2
+    if ((Measure-Structure $expectedCall @(($header -join "`t"), ($row -join "`t")) $sampleDir).status -cne 'fail') {
+        throw 'Expected incorrect target range to fail'
+    }
+} finally {
+    $sampleFile = Join-Path $sampleDir 'sample.rs'
+    if (Test-Path -LiteralPath $sampleFile) { Remove-Item -LiteralPath $sampleFile }
+    Remove-Item -LiteralPath $sampleDir
+}

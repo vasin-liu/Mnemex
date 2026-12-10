@@ -1,10 +1,8 @@
 //! Ingest pipeline: scan, parse, chunk.
 //!
-//! Dependency red line: `mnemex-ingest` depends on `mnemex-core` and `sha2`.
-//! It does not depend on `mnemex-store`; the CLI writes scan results.
+//! The CLI writes scan results to storage.
 //!
-//! Text and Markdown scanning is implemented. Code parsing (Java / Rust /
-//! TypeScript / Python) is still a placeholder. Scan pages without a text
+//! Text, Markdown, and Rust scanning are implemented. Scan pages without a text
 //! layer are marked and skipped, never routed to a vision model by default
 //! (ADR-012); PDF extraction is not in this crate yet.
 
@@ -14,6 +12,7 @@ mod reconcile;
 
 pub mod chunk;
 pub mod parse;
+pub mod rust_index;
 pub mod scan;
 
 pub use error::IngestError;
